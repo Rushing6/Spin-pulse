@@ -72,5 +72,75 @@ function renderRewards(){let ms=[{n:0,t:"Rookie",c:"🎾",rarity:"Common"},{n:10
 function claimVip(){if(points>=100){vip=true;updatePoints()}}
 function openAuth(){authModal.style.display="grid"}function closeAuth(){authModal.style.display="none"}function saveProfile(){let n=displayName.value.trim();if(!n){alert("Please enter a display name.");return}profile=n;userLabel.textContent=n;document.querySelector('header .topright button').textContent="Profile";closeAuth()}
 renderMatches();renderRankings();initCompare();renderTrivia();updatePoints();
+  
+const SPIN_PULSE_API =
+  "https://spin-pulse-api.aramnaya.workers.dev";
+
+async function loadRealMatches() {
+  const homeMatchesEl = document.getElementById("homeMatches");
+  const allMatchesEl = document.getElementById("allMatches");
+
+  try {
+    const response = await fetch(
+      `${SPIN_PULSE_API}/api/matches?circuit=atp&status=live`
+    );
+
+    if (!response.ok) {
+      throw new Error("Could not load matches");
+    }
+
+    const result = await response.json();
+    const realMatches = result.data || [];
+
+    if (realMatches.length === 0) {
+      homeMatchesEl.innerHTML =
+        '<p class="muted">No live ATP matches right now.</p>';
+      allMatchesEl.innerHTML = homeMatchesEl.innerHTML;
+      return;
+    }
+
+    const html = realMatches.map(match => {
+      const a = match.home_player?.name || "Player 1";
+      const b = match.away_player?.name || "Player 2";
+      const scores = match.scores?.sets || [];
+
+      const score = scores.map(set =>
+        `${set.home_score}–${set.away_score}`
+      ).join(", ");
+
+      const current = match.scores || {};
+
+      return `
+        <div class="match">
+          <div class="row">
+            <span class="live">LIVE</span>
+            <span class="tag">${match.tournament?.name || "ATP"}</span>
+          </div>
+          <div class="teams" style="margin-top:10px">
+            <span class="team">${a}</span>
+            <span class="score">${score || "In progress"}</span>
+            <span class="team">${b}</span>
+          </div>
+          <p class="muted">
+            Current points: ${current.home_point_score ?? "—"}
+            – ${current.away_point_score ?? "—"}
+          </p>
+        </div>
+      `;
+    }).join("");
+
+    homeMatchesEl.innerHTML = html;
+    allMatchesEl.innerHTML = html;
+
+  } catch (error) {
+    homeMatchesEl.innerHTML =
+      '<p class="muted">Unable to load live matches. Please try again.</p>';
+    allMatchesEl.innerHTML = homeMatchesEl.innerHTML;
+  }
+}
+
+loadRealMatches();
+setInterval(loadRealMatches, 30000);
+
 </script>
 </body></html>
