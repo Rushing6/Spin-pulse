@@ -142,5 +142,126 @@ async function loadRealMatches() {
 loadRealMatches();
 setInterval(loadRealMatches, 30000);
 
+// SPIN PULSE — REAL TENNIS DATA CONNECTION
+
+const SPIN_PULSE_API = "https://spin-pulse-api.aramnaya.workers.dev";
+
+function spSafe(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+async function spFetch(path) {
+  const response = await fetch(SPIN_PULSE_API + path);
+  if (!response.ok) throw new Error("Tennis data could not load");
+  return response.json();
+}
+
+// REAL ATP RANKINGS
+async function spLoadRankings() {
+  try {
+    const result = await spFetch("/api/rankings?circuit=atp");
+    const players = result.data || [];
+
+    const rows = players.map(player => `
+      <tr>
+        <td>${spSafe(player.rank)}</td>
+        <td>${spSafe(player.name)}</td>
+        <td>${spSafe(player.country_name)}</td>
+        <td>${Number(player.points || 0).toLocaleString()}</td>
+      </tr>
+    `).join("");
+
+    const rankingTable = document.getElementById("rankingTable");
+    const homeRankings = document.getElementById("homeRankings");
+
+    if (rankingTable) {
+      if (rankingTable.tagName === "TABLE") {
+        rankingTable.innerHTML = `<tbody>${rows}</tbody>`;
+      } else {
+        rankingTable.innerHTML = rows;
+      }
+    }
+
+    if (homeRankings) {
+      homeRankings.innerHTML = players.slice(0, 5).map(player => `
+        <div class="match">
+          <strong>${spSafe(player.rank)}. ${spSafe(player.name)}</strong>
+          <p>${spSafe(player.country_name)} · ${Number(player.points || 0).toLocaleString()} points</p>
+        </div>
+      `).join("");
+    }
+  } catch (error) {
+    console.error("Rankings error:", error);
+  }
+}
+
+// REAL LIVE AND UPCOMING MATCHES
+async function spLoadMatches() {
+  try {
+    const [liveResult, upcomingResult] = await Promise.all([
+      spFetch("/api/matches?circuit=atp&status=live"),
+      spFetch("/api/matches?circuit=atp&status=scheduled")
+    ]);
+
+    const live = (liveResult.data || []).map(match => ({
+      ...match,
+      spStatus: "LIVE"
+    }));
+
+    const upcoming = (upcomingResult.data || []).map(match => ({
+      ...match,
+      spStatus: "UPCOMING"
+    }));
+
+    const matches = [...live, ...upcoming];
+
+    const html = matches.map(match => {
+      const home = match.home_player?.name || "Player 1";
+      const away = match.away_player?.name || "Player 2";
+      const tournament = match.tournament?.name || "";
+      const sets = match.scores?.sets || [];
+
+      const score = sets.map(set =>
+        `${set.home_score ?? ""}-${set.away_score ?? ""}`
+      ).join(", ");
+
+      return `
+        <div class="match">
+          <span class="tag">${match.spStatus}</span>
+          <h3>${spSafe(home)} vs ${spSafe(away)}</h3>
+          <p>${spSafe(score || match.status_extra || "No score yet")}</p>
+          <p class="muted">${spSafe(tournament)}</p>
+        </div>
+      `;
+    }).join("");
+
+    const homeMatches = document.getElementById("homeMatches");
+    const allMatches = document.getElementById("allMatches");
+
+    if (homeMatches) {
+      homeMatches.innerHTML = html || "<p>No live or upcoming matches found.</p>";
+    }
+
+    if (allMatches) {
+      allMatches.innerHTML = html || "<p>No live or upcoming matches found.</p>";
+    }
+  } catch (error) {
+    console.error("Matches error:", error);
+  }
+}
+
+// LOAD DATA
+spLoadRankings();
+spLoadMatches();
+
+// Refresh match data every 30 seconds
+setInterval(spLoadMatches, 30000);
+
 </script>
 </body></html>
